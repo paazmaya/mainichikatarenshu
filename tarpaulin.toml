@@ -5,5 +5,5 @@
 workspace = true
 features = "test-utils"
 target = "host-tuple"
-run-types = ["Lib", "Tests"]
+run-types = ["Tests"]
 fail-under = 90

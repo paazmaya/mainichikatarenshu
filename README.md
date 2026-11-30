@@ -469,7 +469,8 @@ it is needed because `.cargo/config.toml` defaults to the ESP32-S3 target
 > `"rust-analyzer.check.allTargets": false`. Always provide `--target <host-triple>` when running
 > tests or linting test targets, or lint firmware targets without `--all-targets`.
 
-To conserve CI minutes, GitHub Actions CI runs the firmware release builds for both feature sets, firmware clippy, host unit and integration tests (`--lib --tests`), formatting, and host clippy; documentation tests (`--doc`) and `cargo +stable tarpaulin` are local checks.
+GitHub Actions CI runs the firmware release builds for both feature sets, firmware clippy, formatting, and host clippy. It runs host unit and integration tests with `cargo +stable tarpaulin --no-fail-fast --out Xml` and uploads coverage to SonarCloud using `SONAR_TOKEN`; documentation tests (`--doc`) remain local checks.
+Import the project into SonarCloud and disable automatic analysis first.
 
 On Windows the host test build fails in `mbedtls-rs-sys` with the MSVC toolchain (MbedTLS headers use GCC attributes); run the host tests on Linux, WSL or the Dev Container, as CI does.
 
