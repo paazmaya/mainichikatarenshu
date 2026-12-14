@@ -3,15 +3,20 @@
 //! [`select_screen`] is a pure decision function so it can be tested on the
 //! host; [`draw_screen`] renders the chosen screen into a frame buffer.
 
-use crate::layout::{self, presets, MARGIN};
-use crate::text::TextRenderer;
+use crate::electricity::Forecast;
+use crate::kata::{LABELS, LOGO};
+use crate::layout::{self, presets};
+use crate::text::{TextAlignment, TextConfig, TextRenderer};
 use crate::training::{Error as TrainingError, Record};
 use alloc::format;
 use alloc::string::String;
 use chrono::{DateTime, Timelike, Utc};
 use chrono_tz::Europe::Helsinki;
 use crowpanel_ssd1680::{Display2in9, DisplayError};
-use embedded_graphics::prelude::OriginDimensions;
+use embedded_graphics::{
+    image::Image, mono_font::iso_8859_15::FONT_7X13, pixelcolor::BinaryColor, prelude::*,
+    primitives::Rectangle,
+};
 
 /// The content the display should show.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -26,8 +31,8 @@ pub enum Screen<'a> {
         now: DateTime<Utc>,
         /// The active day's record.
         record: &'a Record,
-        /// Formatted electricity price, if known.
-        price: Option<&'a str>,
+        /// Quarter-hour prices, if known.
+        price: Option<&'a Forecast>,
     },
     /// Outside active hours.
     Rest,
@@ -40,7 +45,7 @@ pub fn select_screen<'a>(
     now: Option<DateTime<Utc>>,
     training_error: Option<TrainingError>,
     active: Option<&'a Record>,
-    price: Option<&'a str>,
+    price: Option<&'a Forecast>,
 ) -> Screen<'a> {
     match (now, training_error, active) {
         (None, _, _) => Screen::SetTime,
@@ -89,26 +94,80 @@ pub fn draw_screen(display: &mut Display2in9, screen: &Screen<'_>) -> Result<(),
     }
 }
 
-/// Draw the daily kata reminder onto a cleared buffer.
-///
-/// Shows the date and time at the top, the kata name in the middle, the
-/// confirmation status at the bottom left and the optional electricity price
-/// at the bottom right.
+/// Draw the daily kata reminder onto a cleared landscape buffer.
 pub fn draw_kata_reminder(
     display: &mut Display2in9,
     date: &str,
     time: &str,
     kata_name: &str,
     status: &str,
-    electricity_price: Option<&str>,
+    forecast: Option<&Forecast>,
 ) -> Result<(), DisplayError> {
-    layout::draw_datetime(display, date, time)?;
-    TextRenderer::write_line(display, "Today's Kata:", MARGIN, 120, presets::title())?;
-    TextRenderer::write_text(display, kata_name, 0, 150, 0, presets::large_centered())?;
-    TextRenderer::write_line(display, status, MARGIN, 278, presets::body())?;
-    if let Some(price) = electricity_price {
-        let width = display.size().width.saturating_sub(2 * MARGIN);
-        TextRenderer::write_text(display, price, MARGIN, 290, width, presets::status())?;
+    Image::new(&LOGO, Point::new(1, 1)).draw(display)?;
+    let label = LABELS
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(kata_name));
+    let kata_name = if let Some((canonical, bitmap)) = label {
+        Image::with_center(bitmap, Point::new(195, 34)).draw(display)?;
+        *canonical
+    } else {
+        kata_name
+    };
+    let length = kata_name.chars().count();
+    let style = match length {
+        0..=19 => presets::large_centered(),
+        20..=28 => TextConfig::new(&FONT_7X13).alignment(TextAlignment::Center),
+        _ => presets::centered(),
+    };
+    let baseline = if label.is_some() { 85 } else { 48 };
+    if length > 39 {
+        // Legacy names can be a single word of up to 64 bytes.
+        let split = kata_name.char_indices().nth(39).unwrap().0;
+        let (first, second) = kata_name.split_at(split);
+        TextRenderer::write_line(display, first, 96, baseline - 6, style.clone())?;
+        TextRenderer::write_line(display, second, 96, baseline + 3, style)?;
+    } else {
+        TextRenderer::write_text(display, kata_name, 96, baseline, 198, style)?;
+    }
+    TextRenderer::write_line(
+        display,
+        &format!("{date} {time}    {status}"),
+        2,
+        99,
+        presets::body(),
+    )?;
+    TextRenderer::write_line(display, "c/kWh", 0, 99, presets::status())?;
+    draw_prices(display, forecast)
+}
+
+fn draw_prices(display: &mut Display2in9, forecast: Option<&Forecast>) -> Result<(), DisplayError> {
+    let Some((window, max)) = forecast.and_then(|w| w.ceiling().map(|max| (w, max))) else {
+        return TextRenderer::write_line(
+            display,
+            "Prices unavailable",
+            0,
+            117,
+            presets::centered(),
+        );
+    };
+    let top = format!("{max}");
+    for x in [0, 268] {
+        TextRenderer::write_text(display, &top, x, 108, 28, presets::centered())?;
+        TextRenderer::write_text(display, "0", x, 126, 28, presets::centered())?;
+    }
+    for (index, price) in window.slots.iter().enumerate() {
+        let x = 28 + index as i32 * 5;
+        let bar = match price {
+            // A short floating dash distinguishes unknown prices from zero.
+            None => Rectangle::new(Point::new(x, 114), Size::new(4, 1)),
+            Some(n) if *n <= 0 => continue,
+            Some(n) => {
+                let scale = max as u32 * 1000;
+                let height = ((*n as u32 * 26 + scale / 2) / scale).max(1);
+                Rectangle::new(Point::new(x, 128 - height as i32), Size::new(4, height))
+            }
+        };
+        display.fill_solid(&bar, BinaryColor::On)?;
     }
     Ok(())
 }
@@ -122,7 +181,7 @@ mod tests {
     use embedded_graphics::{pixelcolor::BinaryColor, prelude::DrawTarget};
 
     fn render(draw: impl FnOnce(&mut Display2in9) -> Result<(), DisplayError>) -> Vec<u8> {
-        let mut display = Display2in9::new();
+        let mut display = layout::landscape();
         draw(&mut display).unwrap();
         display.buffer().to_vec()
     }
@@ -139,9 +198,98 @@ mod tests {
         Utc.with_ymd_and_hms(2026, 11, 20, 4, 5, 0).unwrap()
     }
 
+    fn forecast() -> Forecast {
+        crate::electricity::parse_forecast(
+            r#"{"prices":[{"startDate":"2026-11-20T04:00:00Z","price":12}]}"#,
+            now(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn bilingual_artwork_stays_above_status_and_beside_logo() {
+        let draw = |name: &str| {
+            render(|d| draw_kata_reminder(d, "2026-11-20", "06:05", name, "Completed", None))
+        };
+        let reference = draw("");
+        for (name, image) in LABELS {
+            assert!(image.size().width <= 196 && image.size().height <= 64);
+            let frame = draw(name);
+            assert_eq!(frame, draw(&name.to_ascii_lowercase()));
+            let mut has_label = false;
+            let mut has_romaji = false;
+            for x in 0..296 {
+                for y in 0..128 {
+                    let offset = (295 - x) * 16 + y / 8;
+                    if (frame[offset] ^ reference[offset]) & (0x80 >> (y % 8)) != 0 {
+                        assert!((96..294).contains(&x) && y < 92, "{name}: {x},{y}");
+                        has_label |= y < 68;
+                        has_romaji |= y >= 68;
+                    }
+                }
+            }
+            assert!(has_label && has_romaji, "{name}");
+        }
+    }
+
+    #[test]
+    fn long_legacy_name_wraps_without_overwriting_logo_or_status() {
+        let draw = |name: &str| {
+            render(|d| draw_kata_reminder(d, "2026-11-20", "06:05", name, "Completed", None))
+        };
+        let blank = draw("");
+        let name = "A".repeat(38) + "é" + &"B".repeat(24);
+        let frame = draw(&name);
+        let mut rows = [false; 128];
+        for x in 0..296 {
+            for (y, changed) in rows.iter_mut().enumerate() {
+                let offset = (295 - x) * 16 + y / 8;
+                if (frame[offset] ^ blank[offset]) & (0x80 >> (y % 8)) != 0 {
+                    assert!(x >= 96 && y < 92);
+                    *changed = true;
+                }
+            }
+        }
+        assert!(rows[..45].contains(&true));
+        assert!(rows[45..].contains(&true));
+    }
+
+    #[test]
+    fn chart_has_uniform_bars_gaps_and_mirrored_labels() {
+        let mut window = forecast();
+        window.slots.fill(Some(12000));
+        let buffer = render(|d| draw_prices(d, Some(&window)));
+        // Rotate270 maps logical (x, y) to native (y, 295-x).
+        let ink = |x: usize, y: usize| buffer[(295 - x) * 16 + y / 8] & (0x80 >> (y % 8)) == 0;
+        for y in 102..128 {
+            for x in 28..268 {
+                assert_eq!(ink(x, y), (x - 28) % 5 < 4);
+                assert!(!ink(x, 101));
+            }
+            for x in 0..28 {
+                assert_eq!(ink(x, y), ink(x + 268, y));
+            }
+        }
+        assert!((0..28).any(|x| (102..110).any(|y| ink(x, y))));
+        assert!((0..28).any(|x| (120..128).any(|y| ink(x, y))));
+    }
+
+    #[test]
+    fn missing_and_nonpositive_slots_are_distinct() {
+        let mut window = forecast();
+        window.slots[0] = Some(-1000);
+        window.slots[1] = Some(0);
+        assert_eq!(window.ceiling(), Some(1));
+        let buffer = render(|d| draw_prices(d, Some(&window)));
+        for x in 28..42 {
+            assert_eq!(buffer[(295 - x) * 16 + 14] != 0xff, x >= 38);
+        }
+    }
+
     #[test]
     fn select_screen_prioritises_clock_then_error_then_record() {
         let record = record(false);
+        let prices = forecast();
         let error = Some(TrainingError::QueueFull);
         assert_eq!(
             select_screen(None, error, Some(&record), None),
@@ -152,11 +300,11 @@ mod tests {
             Screen::TrainingError(TrainingError::QueueFull)
         );
         assert_eq!(
-            select_screen(Some(now()), None, Some(&record), Some("1.0 c/kWh")),
+            select_screen(Some(now()), None, Some(&record), Some(&prices)),
             Screen::Reminder {
                 now: now(),
                 record: &record,
-                price: Some("1.0 c/kWh")
+                price: Some(&prices)
             }
         );
         assert_eq!(select_screen(Some(now()), None, None, None), Screen::Rest);
@@ -197,7 +345,8 @@ mod tests {
         };
         let plain = render(|d| draw_screen(d, &reminder(&unconfirmed, None)));
         let completed = render(|d| draw_screen(d, &reminder(&confirmed, None)));
-        let priced = render(|d| draw_screen(d, &reminder(&unconfirmed, Some("12.4 c/kWh"))));
+        let prices = forecast();
+        let priced = render(|d| draw_screen(d, &reminder(&unconfirmed, Some(&prices))));
 
         assert_ne!(plain, render(layout::clear));
         assert_ne!(completed, plain);

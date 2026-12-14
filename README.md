@@ -6,7 +6,7 @@
 
 [![Continuous Integration](https://github.com/paazmaya/mainichikatarenshu/actions/workflows/rust-ci.yaml/badge.svg)](https://github.com/paazmaya/mainichikatarenshu/actions/workflows/rust-ci.yaml)
 
-E-ink display showing a kata for each day, along with current electricity price, using ESP-32 and written in Rust language.
+ESP32 e-ink display showing a daily kata and the next twelve hours of electricity prices, written in Rust.
 
 ## Project Status
 
@@ -42,15 +42,30 @@ Known limitations:
   release builds pass, but no path has yet been exercised on a physical
   CrowPanel or a live access point.
 
-The existing `kata.yaml` maps categories to a kata name. A category may also
-contain a list of names:
+The 296 x 128 landscape dashboard is upright with the controls on the right.
+It shows the shared logo, Japanese name above romaji, Helsinki date/time at
+redraw and confirmation status. The bottom 26 pixels show 48 quarter-hours
+starting with the current one, earliest on the left. Both scales run from zero
+to the highest visible price rounded up to whole c/kWh (minimum 1). Negative
+prices appear at zero; a floating dash means unpublished or missing data.
+Without any valid prices the reminder shows "Prices unavailable".
+
+`kata.yaml` contains 42 pairs matched by table position on the eight
+[English](https://www.ryukyukobujutsuhozonshinkokai.org/021_en_buki.html)
+and [Japanese](https://www.ryukyukobujutsuhozonshinkokai.jp/021_buki.html)
+pages. Each bilingual list entry is `[romaji, Japanese]`. Single names
+and lists of plain names still work, without Japanese artwork:
 
 ```yaml
 karate: "First kata"
 kobujutsu:
-  - "Second kata"
-  - "Third kata"
+  - [Tawata no Sai, 多和田の釵]
 ```
+
+Rebuilding converts `logo.png` and Japanese labels to packed 1-bit bitmaps
+using Oxi Gothic (`oxidocs-fonts-jp` 0.8.0) on the build host. No system font,
+PNG decoder or full Japanese font is required on the device. Records retain
+the romaji name; previously stored names still display even if no longer selected.
 
 All categories contribute to one selection pool; category labels are not
 stored in training records. Each category and name must be nonempty, and names
@@ -162,9 +177,10 @@ Once connected, the firmware:
   unless a valid clock is already set via `TIME` or preserved across deep sleep
   (the build-time default does not count),
   retrying failed queries every minute;
-- requests the 15-minute spot price for the current UTC timestamp (`GET /v2/price.json?date=YYYY-MM-DDTHH:MM:SS.000Z`)
+- requests published quarter-hour prices (`GET /v2/latest-prices.json`)
   from [porssisahko.net](https://porssisahko.net/api) over HTTPS (port 443) once
-  per quarter-hour, retrying failures every minute;
+  per quarter-hour, retrying failures every minute. Cached slots stay aligned
+  by UTC start time during outages and expire as the window advances;
 - uploads the oldest pending record to Supabase over HTTPS (port 443) when
   configured and the clock is synchronized, backing off for 60 seconds after
   failures and acknowledging locally only after a complete `2xx` response.
@@ -478,7 +494,7 @@ On Windows the host test build fails in `mbedtls-rs-sys` with the MSVC toolchain
 
 1. **Inspect and back up flash** (`espflash read-flash`), then install `partitions.csv` as described in [Partition table and first flash](#partition-table-and-first-flash) before anything else is flashed.
 2. **Build and flash a test image** (with `--partition-table partitions.csv`) pointing `SUPABASE_HOST`, `SUPABASE_ANON_KEY` and `SUPABASE_TABLE` at a dedicated non-production Supabase table (with RLS insert-only policy and `UNIQUE (date)`), then open the UART0 monitor at 115200 baud.
-3. **Verify Wi-Fi + SNTP + HTTPS price fetch:** send `SSID <name>`, `PASSWORD <passphrase>`, `CONNECT`; confirm serial output logs `Wi-Fi IPv4: ...`, `SNTP sync success!`, and `Current electricity price: ... c/kWh`, and that the panel renders the kata and price.
+3. **Verify Wi-Fi + SNTP + HTTPS price fetch:** send `SSID <name>`, `PASSWORD <passphrase>`, `CONNECT`; confirm serial output logs `Wi-Fi IPv4: ...`, `SNTP sync success!`, and `Current electricity price: ... c/kWh`. With controls on the right, check that the logo is on the left, both names are legible, the chart shifts at the next quarter-hour and confirmation updates the status.
 4. **Verify manual `TIME` fallback:** on a network blocking UDP port 123, reboot, send `TIME <current UTC unix seconds>`, and confirm HTTPS price retrieval still succeeds using the manual clock.
 5. **Verify Supabase upload and queue drain:** advance across a day boundary (or confirm a day and advance past 23:00 Helsinki time via `TIME`), run `LIST` to see the queued record, then confirm `Supabase sync succeeded for record ...` appears and `LIST` drops to `Pending records: 0`.
 6. **Verify failure and reconnect paths:** power-cycle the access point to confirm automatic Wi-Fi reconnection after 5s, and build a test image with `TLS_CA_BUNDLE` set to an unrelated test CA to confirm both HTTPS clients fail closed and leave pending records intact in `LIST`.

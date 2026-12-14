@@ -29,7 +29,6 @@ use esp_hal::{
     Blocking,
 };
 use esp_storage::FlashStorage;
-use heapless::String;
 use mainichikatarenshu::{
     buttons::{ButtonBank, ButtonId},
     clock,
@@ -116,7 +115,7 @@ async fn application(#[cfg(feature = "wifi")] spawner: embassy_executor::Spawner
         peripherals.GPIO47,
         peripherals.GPIO48,
     );
-    let mut display = Display2in9::new();
+    let mut display = layout::landscape();
     if KATA.is_empty() {
         halt_unconfigured(&mut panel, &mut display);
     }
@@ -168,7 +167,7 @@ async fn application(#[cfg(feature = "wifi")] spawner: embassy_executor::Spawner
         clock_estimated,
         last_second: None,
         training_error: None,
-        electricity_price: None,
+        forecast: None,
         redraw: true,
         #[cfg(feature = "wifi")]
         wifi: wireless::Provisioning::new(wifi_available),
@@ -312,7 +311,7 @@ struct App {
     last_second: Option<u64>,
     /// The error currently pausing the training workflow.
     training_error: Option<TrainingError>,
-    electricity_price: Option<String<16>>,
+    forecast: Option<mainichikatarenshu::electricity::Forecast>,
     /// Whether the panel must be refreshed.
     redraw: bool,
     #[cfg(feature = "wifi")]
@@ -432,6 +431,14 @@ impl App {
         let now = clock::utc_from_rtc_micros(rtc_micros).expect("RTC timestamp out of range");
         let second = clock::unix_secs_from_rtc_micros(rtc_micros);
         if self.last_second != Some(second) {
+            if let Some(window) = &mut self.forecast {
+                if window.advance(now) {
+                    self.redraw = true;
+                    if window.is_empty() {
+                        self.forecast = None;
+                    }
+                }
+            }
             self.advance_training(now);
             self.last_second = Some(second);
         }
@@ -476,7 +483,7 @@ impl App {
             now,
             self.training_error,
             self.training.state().active(),
-            self.electricity_price.as_deref(),
+            self.forecast.as_ref(),
         );
         draw_screen(&mut self.display, &screen).expect("Display rendering failed");
         self.panel
@@ -549,8 +556,9 @@ impl App {
             }
         }
         if let Ok(price) = wireless::PRICE_UPDATE.try_receive() {
-            if self.electricity_price.as_ref() != Some(&price) {
-                self.electricity_price = Some(price);
+            if self.forecast.as_ref() != Some(&price) {
+                self.forecast = Some(price);
+                self.last_second = None;
                 self.redraw = true;
             }
         }

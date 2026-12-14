@@ -528,7 +528,9 @@ AwEHoUQDQgAEUihVeQnzzVD1lcjnSPXkPf7BQJc+GgjbRcibojNl8R1ak4wjGnnG\n\
 
     #[test]
     fn wall_clock_enforces_minimum_epoch_and_monotonicity() {
-        let clock = WallClock::new();
+        let clock = WallClock::default();
+        let adapter = MbedtlsClock::new(&clock, &TEST_TIMER);
+        assert!(adapter.instant().is_none());
         assert_eq!(clock.now(0), None);
         assert!(!clock.set_unix_secs(clock::MIN_VALID_UNIX_SECS - 1, 100));
         assert_eq!(clock.now(100), None);

@@ -173,6 +173,22 @@ mod tests {
     }
 
     #[test]
+    fn simultaneous_navigation_inputs_debounce_independently() {
+        let mut bank = ButtonBank::new(50, 0);
+        let inputs = [
+            (ButtonId::Exit, false),
+            (ButtonId::Down, false),
+            (ButtonId::Up, false),
+        ];
+        assert!(bank.pressed(inputs, 10).unwrap().is_empty());
+        assert_eq!(
+            bank.pressed(inputs, 60).unwrap(),
+            [ButtonId::Exit, ButtonId::Down, ButtonId::Up]
+        );
+        assert!(bank.pressed(inputs, 110).unwrap().is_empty());
+    }
+
+    #[test]
     fn pressed_reports_only_new_presses() {
         let mut bank = ButtonBank::new(50, 0);
         let levels = |confirm, menu| [(ButtonId::Confirm, confirm), (ButtonId::Menu, menu)];

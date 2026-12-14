@@ -166,6 +166,51 @@ mod tests {
     }
 
     #[test]
+    fn rejects_truncation_out_of_bounds_and_checksum_corruption() {
+        let mut table = [0xff; TABLE_SIZE];
+        write_entry(&mut table, 0, b"training", 0x420000, 0x20000);
+        seal(&mut table, 1);
+        assert_eq!(
+            find_training_partition(&table[..TABLE_SIZE - 1], 0x800000),
+            Err(PartitionError::InvalidTable)
+        );
+        assert_eq!(
+            find_training_partition(&table, 0x43ffff),
+            Err(PartitionError::InvalidTable)
+        );
+        table[ENTRY_SIZE + 16] ^= 1;
+        assert_eq!(
+            find_training_partition(&table, 0x800000),
+            Err(PartitionError::InvalidChecksum)
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_training_and_full_table_without_checksum() {
+        let mut table = [0xff; TABLE_SIZE];
+        write_entry(&mut table, 0, b"training", 0x420000, 0x20000);
+        write_entry(&mut table, 1, b"training", 0x440000, 0x20000);
+        seal(&mut table, 2);
+        assert_eq!(
+            find_training_partition(&table, 0x800000),
+            Err(PartitionError::DuplicateTraining)
+        );
+        for i in 0..TABLE_SIZE / ENTRY_SIZE {
+            write_entry(
+                &mut table,
+                i,
+                b"data",
+                RESERVED_END + i as u32 * SECTOR_SIZE,
+                SECTOR_SIZE,
+            );
+        }
+        assert_eq!(
+            find_training_partition(&table, 0x800000),
+            Err(PartitionError::InvalidTable)
+        );
+    }
+
+    #[test]
     fn rejects_overlap_and_missing_checksum() {
         let mut table = [0xff; TABLE_SIZE];
         write_entry(&mut table, 0, b"other", 0x410000, 0x20000);

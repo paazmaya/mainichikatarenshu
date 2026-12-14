@@ -77,6 +77,32 @@ impl NorFlash for Flash {
 }
 
 #[test]
+fn newer_snapshot_version_is_not_treated_as_empty_flash() {
+    use mainichikatarenshu::storage::StoreError;
+    use sequential_storage::{
+        cache::Cache,
+        map::{MapConfig, MapStorage},
+    };
+    let range = 0..65536;
+    let mut map = MapStorage::new(
+        BlockingAsync::new(Flash::new()),
+        MapConfig::try_new(range.clone()).unwrap(),
+        Cache::new_uncached(),
+    );
+    let mut scratch = [0; 4096];
+    // Postcard encodes the snapshot as (version, state) at key 1.
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct Snapshot(u8, TrainingState);
+    impl<'a> sequential_storage::map::PostcardValue<'a> for Snapshot {}
+    block_on(map.store_item(&mut scratch, &1u8, &Snapshot(2, TrainingState::default()))).unwrap();
+    let mut store = StateStore::new(map.destroy().0, range).unwrap();
+    assert!(matches!(
+        block_on(store.load(&mut scratch)),
+        Err(StoreError::UnsupportedVersion(2))
+    ));
+}
+
+#[test]
 fn snapshot_survives_reload_and_interrupted_write() {
     let mut buffer = [0; 4096];
     let flash = Flash::new();
@@ -135,6 +161,12 @@ fn failed_commit_does_not_publish_new_state() {
     block_on(app.advance(&mut buffer, now, Some("Kata A"))).unwrap();
     let original = app.state().clone();
     fail_write.set(true);
+    // Polling an unchanged day must not consume the next flash write.
+    assert_eq!(
+        block_on(app.advance(&mut buffer, now, Some("Kata B"))).unwrap(),
+        mainichikatarenshu::training::Change::None
+    );
+    assert!(fail_write.get());
     assert!(block_on(app.confirm(&mut buffer, now + Duration::hours(1))).is_err());
     assert_eq!(app.state(), &original);
     assert!(matches!(

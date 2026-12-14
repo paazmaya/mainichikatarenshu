@@ -389,8 +389,8 @@ mod tests {
 
     #[test]
     fn spi_failures_are_reported_as_bus_errors() {
-        // Fail on a command byte, a data payload and inside the repeated fill
-        for fail_at in [0, 2, 25] {
+        // Fail on a command byte, initialization data, the frame and the repeated fill.
+        for fail_at in [0, 2, 18, 25] {
             let (bus, mut driver) = setup();
             bus.borrow_mut().spi_writes = 0;
             bus.borrow_mut().fail_spi_at = Some(fail_at);

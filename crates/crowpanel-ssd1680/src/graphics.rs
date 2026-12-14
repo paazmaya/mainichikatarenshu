@@ -264,6 +264,27 @@ mod tests {
     }
 
     #[test]
+    fn inverted_pixels_clip_at_landscape_edges() {
+        let mut display = Display2in9 {
+            is_inverted: true,
+            ..Default::default()
+        };
+        display.set_rotation(DisplayRotation::Rotate270);
+        display.clear_buffer(Color::White);
+        assert!(display.buffer().iter().all(|&byte| byte == 0));
+        for x in [-1, 296, 295] {
+            Pixel(Point::new(x, 0), BinaryColor::On)
+                .draw(&mut display)
+                .unwrap();
+        }
+        assert_eq!(display.buffer()[0], 0x80);
+        Pixel(Point::new(295, 0), BinaryColor::Off)
+            .draw(&mut display)
+            .unwrap();
+        assert!(display.buffer().iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
     fn graphics_rotation_0() {
         let mut display = Display2in9::new();
 

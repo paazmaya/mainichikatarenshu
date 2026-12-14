@@ -240,6 +240,10 @@ mod tests {
         let queue = [first.clone(), second.clone()];
 
         let mut sync = RecordSync::default();
+        assert_eq!(
+            sync.dispatch_next(true, true, &[], |_| Err("unexpected upload")),
+            Ok(false)
+        );
         // Disabled or unsynchronized clock will not dispatch.
         assert_eq!(
             sync.dispatch_next(false, true, &queue, |_| Ok::<_, &str>(())),

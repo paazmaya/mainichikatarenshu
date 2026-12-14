@@ -332,6 +332,22 @@ mod tests {
     }
 
     #[test]
+    fn line_spacing_separates_wrapped_lines() {
+        let mut display = Display2in9::new();
+        let config = TextConfig::default().line_spacing(2);
+        let height = TextRenderer::write_text(&mut display, "abc def", 0, 6, 15, config).unwrap();
+        assert_eq!(height, 32);
+        let (rows, _) = display.buffer().as_chunks::<{ WIDTH as usize / 8 }>();
+        let ink: Vec<_> = rows
+            .iter()
+            .map(|row| row.iter().any(|byte| *byte != 0xff))
+            .collect();
+        assert!(ink[..8].contains(&true));
+        assert!(!ink[8..16].contains(&true));
+        assert!(ink[16..24].contains(&true));
+    }
+
+    #[test]
     fn test_measure_text_width() {
         let width = TextRenderer::measure_text_width("Hello", &FONT_5X8);
         assert_eq!(width, 5 * FONT_5X8.character_size.width);
@@ -349,6 +365,10 @@ mod tests {
 
     #[test]
     fn test_wrap_text_with_newlines() {
+        assert_eq!(
+            TextRenderer::wrap_text("Hello\n   \nWorld", &FONT_5X8, 100),
+            ["Hello", "World"]
+        );
         let lines = TextRenderer::wrap_text("Hello\nWorld", &FONT_5X8, 100);
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0], "Hello");

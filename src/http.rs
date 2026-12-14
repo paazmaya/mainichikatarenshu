@@ -479,6 +479,22 @@ mod tests {
     #[test]
     fn rejects_incomplete_and_ambiguous_responses() {
         for (response, error) in [
+            (
+                &b"HTTP/1.1 600 Unknown\r\n\r\n"[..],
+                ResponseError::Malformed,
+            ),
+            (
+                &b"HTTP/1.1 200 OK\r\nTransfer-Encoding: \xff\r\n\r\n"[..],
+                ResponseError::UnsupportedTransferEncoding,
+            ),
+            (
+                &b"HTTP/1.1 200 OK\r\nContent-Length: \xff\r\n\r\n"[..],
+                ResponseError::InvalidContentLength,
+            ),
+            (
+                &b"HTTP/1.1 200 OK\r\nContent-Length: 18446744073709551616\r\n\r\n"[..],
+                ResponseError::InvalidContentLength,
+            ),
             (&b"HTTP/1.1 200 OK\r\n"[..], ResponseError::Incomplete),
             (
                 &b"HTTP/1.1 200 OK\r\nBad Header\r\n\r\n"[..],
@@ -514,6 +530,45 @@ mod tests {
             ),
         ] {
             assert_eq!(parse_response(response), Err(error), "{response:?}");
+        }
+    }
+
+    #[test]
+    fn incomplete_bodies_wait_for_more_data_until_eof() {
+        for (raw, expected) in [
+            (
+                &b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nab"[..],
+                Err(ResponseError::LengthMismatch),
+            ),
+            (
+                &b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\na\r"[..],
+                Err(ResponseError::Incomplete),
+            ),
+            (&b"HTTP/1.1 200 OK\r\n\r\nab"[..], Ok(&b"ab"[..])),
+        ] {
+            let mut buffer = raw.to_vec();
+            let head = parse_head(&buffer).unwrap().unwrap();
+            assert_eq!(try_finish_response(&head, &mut buffer, false), Ok(None));
+            assert_eq!(parse_response_mut(&mut buffer).map(|r| r.body), expected);
+        }
+        assert_eq!(
+            parse_response_mut(&mut b"HTTP/1.1 204 No Content\r\n\r\nx".to_vec()),
+            Err(ResponseError::UnexpectedBody)
+        );
+    }
+
+    #[test]
+    fn chunk_boundaries_distinguish_partial_from_invalid_input() {
+        assert_eq!(
+            inspect_chunked(b"a\r\n0123456789\r\n0\r\n\r\n"),
+            Ok(Some(10))
+        );
+        assert_eq!(inspect_chunked(b"0\r\nX-Trailer: value\r"), Ok(None));
+        assert_eq!(inspect_chunked(&[b'0'; 128]), Ok(None));
+        let mut oversized = [b'0'; 131];
+        oversized[129..].copy_from_slice(b"\r\n");
+        for invalid in [&oversized[..129], &oversized[..], b"\xff\r\n", b"1\r\nx!"] {
+            assert_eq!(inspect_chunked(invalid), Err(ResponseError::Malformed));
         }
     }
 
@@ -567,6 +622,16 @@ mod tests {
         #[test]
         fn rejects_oversized_and_failed_reads() {
             let mut buffer = [0; 4];
+            let mut response = Reader {
+                chunks: &[b"HTTP/1.1 200 OK\r\n\r\nhello"],
+                offset: 0,
+                fail_after_chunks: false,
+            };
+            let mut short = [0; 23];
+            assert_eq!(
+                block_on(read_and_parse_response(&mut response, &mut short)),
+                Err(ReadResponseError::TooLarge)
+            );
             let mut oversized = Reader {
                 chunks: &[b"abcd", b"e"],
                 offset: 0,

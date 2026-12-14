@@ -143,6 +143,9 @@ version = "1.0.0"
 path = "crates/crowpanel-ssd1680"
 
 [build-dependencies]
+ab_glyph = "0.2"
+image = { version = "0.25", default-features = false, features = ["png"] }
+oxidocs-fonts-jp = "=0.8.0"
 serde = { version = "1", features = ["derive"] }
 serde-saphyr = { version = "2.1", default-features = false, features = ["deserialize"] }
 

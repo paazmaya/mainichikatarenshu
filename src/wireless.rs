@@ -2,7 +2,7 @@
 //!
 //! [`wifi_task`] waits for [`CREDENTIALS`], joins the network and, while
 //! connected, synchronizes the clock over SNTP (unless already set), fetches
-//! the current 15-minute electricity price over HTTPS and uploads pending
+//! the next twelve hours of electricity prices over HTTPS and uploads pending
 //! training records to Supabase over HTTPS. It talks to the main loop through
 //! the synchronization primitives below.
 
@@ -46,8 +46,8 @@ type Mutex = CriticalSectionRawMutex;
 pub static CREDENTIALS: Channel<Mutex, Credentials, 1> = Channel::new();
 /// Latest Unix seconds from a successful SNTP query.
 pub static TIME_SYNC: Signal<Mutex, u64> = Signal::new();
-/// The formatted electricity price of the current 15-minute interval.
-pub static PRICE_UPDATE: Channel<Mutex, String<16>, 1> = Channel::new();
+/// Timestamped quarter-hour prices for the dashboard.
+pub static PRICE_UPDATE: Channel<Mutex, electricity::Forecast, 1> = Channel::new();
 /// The oldest pending record, to upload to Supabase.
 pub static RECORD_SYNC_REQUEST: Channel<Mutex, Record, 1> = Channel::new();
 /// The outcome of the last [`RECORD_SYNC_REQUEST`].
@@ -378,12 +378,11 @@ impl Session {
         if !self.prices.needs_price(now) || !is_due(self.price_retry_at) {
             return;
         }
-        let path = electricity::price_request_path(now);
-        match fetch_electricity_price(stack, tls, ca_chain, &path).await {
+        match fetch_electricity_price(stack, tls, ca_chain, now).await {
             Some(price) => {
                 match self
                     .prices
-                    .deliver(now, price, |text| PRICE_UPDATE.try_send(text))
+                    .deliver(price, |window| PRICE_UPDATE.try_send(window))
                 {
                     Ok(()) => self.price_retry_at = None,
                     Err(_) => {
@@ -571,22 +570,23 @@ async fn query_sntp(stack: Stack<'static>) -> Option<u64> {
     }
 }
 
-/// Fetch the price at `path` from the price API over HTTPS.
+/// Fetch all published prices in one request.
 async fn fetch_electricity_price(
     stack: Stack<'static>,
     tls: TlsReference<'_>,
     ca_chain: &Certificate<'_>,
-    path: &str,
-) -> Option<electricity::Price> {
+    now: DateTime<Utc>,
+) -> Option<electricity::Forecast> {
     esp_println::println!("Fetching electricity spot price...");
     let mut request: String<160> = String::new();
-    // A 48-byte path plus fixed headers always fits.
-    let _ = write!(
+    write!(
         request,
-        "GET {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+        "GET /v2/latest-prices.json HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
         electricity::PRICE_API_HOST
-    );
-    let mut response = [0u8; 2048];
+    )
+    .expect("fixed price request fits");
+    // Held across await in the statically allocated Embassy task, not on the stack.
+    let mut response = [0u8; 24 * 1024];
     let reply = https_exchange(
         stack,
         tls,
@@ -607,12 +607,18 @@ async fn fetch_electricity_price(
             return None;
         }
     };
-    let price = electricity::parse_price_response(body);
-    match price {
-        Some(price) => esp_println::println!("Current electricity price: {}", price.format()),
-        None => esp_println::println!("No price parsed from API response"),
+    match electricity::parse_forecast(body, now) {
+        Ok(window) => {
+            if let Some(price) = window.current() {
+                esp_println::println!("Current electricity price: {}", price.format());
+            }
+            Some(window)
+        }
+        Err(error) => {
+            esp_println::println!("Invalid price window: {error}");
+            None
+        }
     }
-    price
 }
 
 /// Insert `record` into the Supabase table over HTTPS; returns whether it succeeded.

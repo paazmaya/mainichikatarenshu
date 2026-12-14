@@ -4,12 +4,19 @@
 //! panel is the caller's responsibility.
 
 use crate::text::{TextAlignment, TextConfig, TextRenderer};
-use crowpanel_ssd1680::{Display2in9, DisplayError};
+use crowpanel_ssd1680::{Display, Display2in9, DisplayError, DisplayRotation};
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::{DrawTarget, OriginDimensions};
 
 /// Horizontal padding between text and the display edge, in pixels.
 pub const MARGIN: u32 = 10;
+
+/// Landscape framebuffer for the CrowPanel with controls on the right.
+pub fn landscape() -> Display2in9 {
+    let mut display = Display2in9::new();
+    display.set_rotation(DisplayRotation::Rotate270);
+    display
+}
 
 /// Clear the whole buffer to white, the panel's background colour.
 pub fn clear(display: &mut Display2in9) -> Result<(), DisplayError> {

@@ -111,5 +111,9 @@ mod tests {
         let night = utc(2026, 7, 5, 20, 0); // 23:00 Helsinki
         let secs = seconds_until_next_transition(night).unwrap();
         assert_eq!(secs, 8 * 3600); // 8 hours until 07:00 (04:00 UTC)
+        assert_eq!(
+            seconds_until_next_transition(night - Duration::milliseconds(1)),
+            None
+        );
     }
 }

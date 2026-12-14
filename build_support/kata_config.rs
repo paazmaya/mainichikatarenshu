@@ -6,10 +6,25 @@ use std::{collections::HashSet, error::Error, fmt};
 #[serde(untagged)]
 enum Names {
     One(String),
-    Many(Vec<String>),
+    Many(Vec<Name>),
 }
 
-struct Categories(Vec<String>);
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum Name {
+    Plain(String),
+    Pair(String, String),
+}
+
+impl Name {
+    pub fn romaji(&self) -> &str {
+        match self {
+            Self::Plain(name) | Self::Pair(name, _) => name,
+        }
+    }
+}
+
+struct Categories(Vec<Name>);
 
 impl<'de> Deserialize<'de> for Categories {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -30,7 +45,7 @@ impl<'de> Deserialize<'de> for Categories {
                         return Err(M::Error::custom("empty or duplicate kata category"));
                     }
                     let group = match value {
-                        Names::One(name) => vec![name],
+                        Names::One(name) => vec![Name::Plain(name)],
                         Names::Many(names) => names,
                     };
                     if group.is_empty() {
@@ -46,15 +61,17 @@ impl<'de> Deserialize<'de> for Categories {
     }
 }
 
-pub fn parse(contents: &str) -> Result<Vec<String>, Box<dyn Error>> {
+pub fn parse(contents: &str) -> Result<Vec<Name>, Box<dyn Error>> {
     let Categories(names) = serde_saphyr::from_str(contents)?;
     if names.is_empty() {
         return Err("kata.yaml: at least one kata is required".into());
     }
-    if names
-        .iter()
-        .any(|name| name.trim().is_empty() || name.len() > 64)
-    {
+    if names.iter().any(|entry| {
+        let name = entry.romaji();
+        name.trim().is_empty()
+            || name.len() > 64
+            || matches!(entry, Name::Pair(_, label) if label.trim().is_empty() || label.len() > 64)
+    }) {
         return Err("kata.yaml: kata names must contain 1 to 64 UTF-8 bytes".into());
     }
     Ok(names)
@@ -67,7 +84,11 @@ mod tests {
     #[test]
     fn parses_existing_shape_and_multiple_names_in_order() {
         assert_eq!(
-            parse("karate: tawata no passai\nkobujutsu: [tawata no sai, 型]").unwrap(),
+            parse("karate: tawata no passai\nkobujutsu: [tawata no sai, 型]")
+                .unwrap()
+                .iter()
+                .map(Name::romaji)
+                .collect::<Vec<_>>(),
             ["tawata no passai", "tawata no sai", "型"]
         );
     }
@@ -77,6 +98,7 @@ mod tests {
         for contents in [
             "{}",
             "karate: []",
+            "karate: [[Name, ' ']]",
             "karate: '  '",
             "karate: null",
             "karate: [one, null]",

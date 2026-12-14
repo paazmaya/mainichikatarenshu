@@ -209,6 +209,15 @@ mod tests {
     }
 
     #[test]
+    fn late_confirmation_cannot_modify_yesterdays_unfinished_record() {
+        let mut state = TrainingState::default();
+        state.advance(utc(5, 5), Some("Kata A")).unwrap();
+        assert_eq!(state.confirm(utc(6, 5)), Err(Error::NoActiveTraining));
+        state.advance(utc(6, 5), Some("Kata B")).unwrap();
+        assert_eq!(state.pending()[0].confirmed_at, None);
+    }
+
+    #[test]
     fn daily_selection_confirmation_and_retry_are_idempotent() {
         let mut state = TrainingState::default();
         let start = utc(5, 5);

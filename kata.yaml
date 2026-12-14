@@ -1,5 +1,50 @@
-karate:
-  "tawata no passai"
-
-kobujutsu:
-  "tawata no sai"
+bo:
+  - [Shuji no Kon (Sho), 周氏の棍（小）]
+  - [Shuji no Kon (Dai), 周氏の棍（大）]
+  - [Shuji no Kon (Koshiki), 周氏の棍（古式）]
+  - [Sakugawa no Kon (Sho), 佐久川の棍（小）]
+  - [Sakugawa no Kon (Chu), 佐久川の棍（中）]
+  - [Sakugawa no Kon (Dai), 佐久川の棍（大）]
+  - [Soeishi no Kon (Sho), 添石の棍（小）]
+  - [Soeishi no Kon (Dai), 添石の棍（大）]
+  - [Sueyoshi no Kon, 末吉の棍]
+  - [Urasoe no Kon, 浦添の棍]
+  - [Sesoko no Kon, 瀬底の棍]
+  - [Kongo no Kon, 金剛の棍]
+  - [Shirotaru no Kon (Sho), 白樽の棍（小）]
+  - [Shirotaru no Kon (Dai), 白樽の棍（大）]
+  - [Chatanyara no Kon, 北谷屋良の棍]
+  - [Yonekawa no Kon, 米川の棍]
+  - [Tukenbo, 津堅棒]
+  - [Shoun no Kon, 趙雲の棍]
+  - [Chinenshichanaka no Kon, 知念志喜屋仲の棍]
+  - [Tsukensunakake no Kon, 津堅砂掛けの棍]
+  - [Sanjakubo, 三尺棒]
+  - [Kyushakubo, 九尺棒]
+sai:
+  - [Tsukenshitahaku no Sai, 津堅志多伯の釵]
+  - [Hamahiga no Sai, 浜比嘉の釵]
+  - [Chatanyara no Sai, 北谷屋良の釵]
+  - [Jigen no Sai, 慈元の釵]
+  - [Tawata no Sai, 多和田の釵]
+  - [Hamagoten Yaka no Sai, 浜御殿屋可阿の釵]
+  - [Hantaguwa no Sai, 端多小の釵]
+  - [Kojo no Sai, 湖城の釵]
+tonfa:
+  - [Hamahiga no Tonfa, 浜比嘉のトンファー]
+  - [Yaraguwa no Tonfa, 屋良小のトンファー]
+nunchaku:
+  - [Renshugata (Sho), 練習型（小）]
+  - [Renshugata (Dai), 練習型（大）]
+  - [Sanbon nunchaku no Kata, 三本ヌンチャクの型]
+kama:
+  - [Tozan no Nichogama, 当山の二丁鎌]
+  - [Kanigawa no Nichogama (Sho), 鐘川の二丁鎌（小）]
+  - [Kanigawa no Nichogama (Dai), 鐘川の二丁鎌（大）]
+tekko:
+  - [Maezato no Tekko, 前里の鉄甲]
+tinbe:
+  - [Kanigawa no Tinbe, 鐘川のティンベー]
+surujin:
+  - [Tansurujin no Kata, 短スルジンの型]
+  - [Nagasurujin no Kata, 長スルジンの型]

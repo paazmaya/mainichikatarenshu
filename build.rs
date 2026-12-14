@@ -1,5 +1,7 @@
 use std::env;
 use std::path::Path;
+#[path = "build_support/artwork.rs"]
+mod artwork;
 #[path = "build_support/ca_config.rs"]
 mod ca_config;
 #[path = "build_support/kata_config.rs"]
@@ -23,8 +25,24 @@ fn generate_kata_list(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> 
     };
     let mut output =
         String::from("/// Kata names in configuration order.\npub const KATA: &[&str] = &[\n");
-    for name in names {
+    for entry in &names {
+        let name = entry.romaji();
         output.push_str(&format!("    {name:?},\n"));
+    }
+    output.push_str("];\n");
+    println!("cargo:rerun-if-changed=logo.png");
+    println!("cargo:rerun-if-changed=build_support/artwork.rs");
+    let logo = artwork::embed(out_dir, "logo.raw", artwork::logo()?)?;
+    output.push_str("use embedded_graphics::{image::ImageRaw, pixelcolor::BinaryColor};\n");
+    output.push_str(&format!(
+        "pub(crate) const LOGO: ImageRaw<'static, BinaryColor> = {logo};\n"
+    ));
+    output.push_str("pub(crate) const LABELS: &[(&str, ImageRaw<'static, BinaryColor>)] = &[\n");
+    for (i, entry) in names.iter().enumerate() {
+        if let kata_config::Name::Pair(name, label) = entry {
+            let bitmap = artwork::embed(out_dir, &format!("kata{i}.raw"), artwork::label(label)?)?;
+            output.push_str(&format!("({name:?}, {bitmap}),\n"));
+        }
     }
     output.push_str("];\n");
     std::fs::write(out_dir.join("kata.rs"), output)?;
