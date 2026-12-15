@@ -4,7 +4,7 @@
 //! host; [`draw_screen`] renders the chosen screen into a frame buffer.
 
 use crate::electricity::Forecast;
-use crate::kata::{LABELS, LOGO};
+use crate::kata::{IMAGES, LABELS, LOGO};
 use crate::layout::{self, presets};
 use crate::text::{TextAlignment, TextConfig, TextRenderer};
 use crate::training::{Error as TrainingError, Record};
@@ -103,7 +103,11 @@ pub fn draw_kata_reminder(
     status: &str,
     forecast: Option<&Forecast>,
 ) -> Result<(), DisplayError> {
-    Image::new(&LOGO, Point::new(1, 1)).draw(display)?;
+    let illustration = IMAGES
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(kata_name))
+        .map_or(&LOGO, |(_, image)| image);
+    Image::new(illustration, Point::new(1, 1)).draw(display)?;
     let label = LABELS
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(kata_name));
@@ -207,7 +211,7 @@ mod tests {
     }
 
     #[test]
-    fn bilingual_artwork_stays_above_status_and_beside_logo() {
+    fn bilingual_artwork_stays_above_status_and_beside_illustration() {
         let draw = |name: &str| {
             render(|d| draw_kata_reminder(d, "2026-11-20", "06:05", name, "Completed", None))
         };
@@ -218,7 +222,7 @@ mod tests {
             assert_eq!(frame, draw(&name.to_ascii_lowercase()));
             let mut has_label = false;
             let mut has_romaji = false;
-            for x in 0..296 {
+            for x in 91..296 {
                 for y in 0..128 {
                     let offset = (295 - x) * 16 + y / 8;
                     if (frame[offset] ^ reference[offset]) & (0x80 >> (y % 8)) != 0 {
@@ -229,6 +233,32 @@ mod tests {
                 }
             }
             assert!(has_label && has_romaji, "{name}");
+        }
+    }
+
+    #[test]
+    fn reminder_draws_matching_image_or_logo_in_the_left_square() {
+        let check = |name: &str, image: &embedded_graphics::image::ImageRaw<'_, BinaryColor>| {
+            let frame = render(|d| draw_kata_reminder(d, "", "", name, "", None));
+            let expected = render(|d| Image::new(image, Point::new(1, 1)).draw(d));
+            for x in 0..96 {
+                let offset = (295 - x) * 16;
+                assert_eq!(
+                    &frame[offset..offset + 11],
+                    &expected[offset..offset + 11],
+                    "{name}"
+                );
+                assert_eq!(
+                    frame[offset + 11] & 0xf0,
+                    expected[offset + 11] & 0xf0,
+                    "{name}"
+                );
+            }
+        };
+        check("unknown kata", &LOGO);
+        for (name, image) in IMAGES {
+            assert_eq!(image.size(), Size::new(90, 90));
+            check(&name.to_ascii_lowercase(), image);
         }
     }
 

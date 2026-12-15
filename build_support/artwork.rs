@@ -2,8 +2,8 @@ use ab_glyph::{point, Font, FontRef, ScaleFont};
 use image::{imageops::FilterType, GrayImage, Luma};
 use std::{error::Error, path::Path};
 
-pub fn logo() -> image::ImageResult<GrayImage> {
-    let image = image::open("logo.png")?
+pub fn illustration(bytes: &[u8]) -> image::ImageResult<GrayImage> {
+    let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)?
         .resize(90, 90, FilterType::Lanczos3)
         .to_luma_alpha8();
     Ok(GrayImage::from_fn(image.width(), image.height(), |x, y| {
@@ -62,7 +62,12 @@ pub fn embed(out: &Path, file: &str, ink: GrayImage) -> std::io::Result<String> 
             bits[(y * stride + x / 8) as usize] |= 0x80 >> (x % 8);
         }
     }
-    assert!(bits.iter().any(|byte| *byte != 0), "blank bitmap: {file}");
+    if bits.iter().all(|byte| *byte == 0) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("blank bitmap after monochrome conversion: {file}"),
+        ));
+    }
     std::fs::write(out.join(file), bits)?;
     Ok(format!(
         "ImageRaw::new(include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{file}\")), {width})"

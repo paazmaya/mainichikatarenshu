@@ -6,6 +6,8 @@ mod artwork;
 mod ca_config;
 #[path = "build_support/kata_config.rs"]
 mod kata_config;
+#[path = "build_support/kata_image.rs"]
+mod kata_image;
 
 /// Embed the validated kata names from `kata.yaml` (or `KATA_CONFIG`) as `kata.rs`.
 fn generate_kata_list(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
@@ -25,24 +27,46 @@ fn generate_kata_list(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> 
     };
     let mut output =
         String::from("/// Kata names in configuration order.\npub const KATA: &[&str] = &[\n");
-    for entry in &names {
+    for (_, entry) in &names {
         let name = entry.romaji();
         output.push_str(&format!("    {name:?},\n"));
     }
     output.push_str("];\n");
     println!("cargo:rerun-if-changed=logo.png");
     println!("cargo:rerun-if-changed=build_support/artwork.rs");
-    let logo = artwork::embed(out_dir, "logo.raw", artwork::logo()?)?;
+    println!("cargo:rerun-if-changed=images");
+    println!("cargo:rerun-if-changed=build_support/kata_image.rs");
+    let logo = artwork::illustration(&std::fs::read("logo.png")?)?;
+    let logo = artwork::embed(out_dir, "logo.raw", logo)?;
     output.push_str("use embedded_graphics::{image::ImageRaw, pixelcolor::BinaryColor};\n");
     output.push_str(&format!(
         "pub(crate) const LOGO: ImageRaw<'static, BinaryColor> = {logo};\n"
     ));
     output.push_str("pub(crate) const LABELS: &[(&str, ImageRaw<'static, BinaryColor>)] = &[\n");
-    for (i, entry) in names.iter().enumerate() {
+    for (i, (_, entry)) in names.iter().enumerate() {
         if let kata_config::Name::Pair(name, label) = entry {
             let bitmap = artwork::embed(out_dir, &format!("kata{i}.raw"), artwork::label(label)?)?;
             output.push_str(&format!("({name:?}, {bitmap}),\n"));
         }
+    }
+    output.push_str("];\n");
+    output.push_str("pub(crate) const IMAGES: &[(&str, ImageRaw<'static, BinaryColor>)] = &[\n");
+    for (i, (category, entry)) in names.iter().enumerate() {
+        let name = entry.romaji();
+        let Some(path) = kata_image::path(category, name) else {
+            continue;
+        };
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(format!("{}: {error}", path.display()).into()),
+        };
+        kata_image::validate(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
+        let ink = artwork::illustration(&bytes)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let bitmap = artwork::embed(out_dir, &format!("image{i}.raw"), ink)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        output.push_str(&format!("({name:?}, {bitmap}),\n"));
     }
     output.push_str("];\n");
     std::fs::write(out_dir.join("kata.rs"), output)?;

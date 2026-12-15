@@ -2182,6 +2182,7 @@ dependencies = [
  "mbedtls-rs",
  "md-5",
  "oxidocs-fonts-jp",
+ "png",
  "rand_core 0.10.1",
  "sequential-storage",
  "serde",

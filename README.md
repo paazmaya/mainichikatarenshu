@@ -43,7 +43,7 @@ Known limitations:
   CrowPanel or a live access point.
 
 The 296 x 128 landscape dashboard is upright with the controls on the right.
-It shows the shared logo, Japanese name above romaji, Helsinki date/time at
+It shows the kata image or shared logo, Japanese name above romaji, Helsinki date/time at
 redraw and confirmation status. The bottom 26 pixels show 48 quarter-hours
 starting with the current one, earliest on the left. Both scales run from zero
 to the highest visible price rounded up to whole c/kWh (minimum 1). Negative
@@ -74,6 +74,44 @@ categories. When the file is absent, a warning is emitted and no kata names
 are embedded. Rebuild after changing the file. Set `KATA_CONFIG` to a
 different YAML file path when building with an alternate list. If explicitly
 set, that file must exist.
+
+### Preparing per-kata images
+
+Add images one at a time under `images/`. The build derives each path from
+`kata.yaml` and uses the shared `logo.png` whenever a file is missing.
+Rebuild and flash the firmware after adding, replacing or removing an image.
+
+- Export each image as a **512 × 512 pixel indexed PNG** with an opaque
+  white background. Centre the subject at a consistent scale and leave
+  about 5% padding (26 pixels) on each side.
+- Use up to four palette colours: black `#000000`, dark grey `#555555`,
+  light grey `#AAAAAA` and white `#FFFFFF`. Check that important details
+  remain visible at **90 × 90 pixels in black and white**. The panel cannot
+  display shades of grey.
+- Save files under `images/<category>/<romaji-name>.png` from the repository
+  root. Use the category key from `kata.yaml`: `bo`, `sai`, `tonfa`,
+  `nunchaku`, `kama`, `tekko`, `tinbe` or `surujin`. Convert the romaji name
+  to lowercase ASCII, remove parentheses but keep the variant inside them,
+  and replace runs of spaces or punctuation with a single hyphen.
+
+| Romaji in `kata.yaml` | Image path |
+|---|---|
+| Shuji no Kon (Sho) | `images/bo/shuji-no-kon-sho.png` |
+| Shuji no Kon (Dai) | `images/bo/shuji-no-kon-dai.png` |
+| Shuji no Kon (Koshiki) | `images/bo/shuji-no-kon-koshiki.png` |
+| Tawata no Sai | `images/sai/tawata-no-sai.png` |
+
+The build checks matching files for dimensions, indexed PNG format, palette
+and opacity. Use a static image and remove unused palette entries if your
+editor pads the palette to 256 colours. The shared logo is exempt from
+these checks. Check the padding and visual contrast yourself.
+
+Only the converted bitmap goes into firmware, not the source PNG. At
+one bit per pixel with each row padded to 12 bytes, a 90 × 90 image takes
+1,080 bytes of flash. That is about 44.3 KiB for 42 images or 105.5 KiB for
+100, excluding the shared logo and lookup data.
+
+### Firmware build
 
 The optional `wifi` feature uses `esp-radio`, `esp-rtos`, `embassy-net` and
 `mbedtls-rs` (MbedTLS 3.x compiled from C), including Espressif's precompiled
@@ -494,7 +532,7 @@ On Windows the host test build fails in `mbedtls-rs-sys` with the MSVC toolchain
 
 1. **Inspect and back up flash** (`espflash read-flash`), then install `partitions.csv` as described in [Partition table and first flash](#partition-table-and-first-flash) before anything else is flashed.
 2. **Build and flash a test image** (with `--partition-table partitions.csv`) pointing `SUPABASE_HOST`, `SUPABASE_ANON_KEY` and `SUPABASE_TABLE` at a dedicated non-production Supabase table (with RLS insert-only policy and `UNIQUE (date)`), then open the UART0 monitor at 115200 baud.
-3. **Verify Wi-Fi + SNTP + HTTPS price fetch:** send `SSID <name>`, `PASSWORD <passphrase>`, `CONNECT`; confirm serial output logs `Wi-Fi IPv4: ...`, `SNTP sync success!`, and `Current electricity price: ... c/kWh`. With controls on the right, check that the logo is on the left, both names are legible, the chart shifts at the next quarter-hour and confirmation updates the status.
+3. **Verify Wi-Fi + SNTP + HTTPS price fetch:** send `SSID <name>`, `PASSWORD <passphrase>`, `CONNECT`; confirm serial output logs `Wi-Fi IPv4: ...`, `SNTP sync success!`, and `Current electricity price: ... c/kWh`. With controls on the right, check that the matching image or fallback logo is on the left, both names are legible, the chart shifts at the next quarter-hour and confirmation updates the status.
 4. **Verify manual `TIME` fallback:** on a network blocking UDP port 123, reboot, send `TIME <current UTC unix seconds>`, and confirm HTTPS price retrieval still succeeds using the manual clock.
 5. **Verify Supabase upload and queue drain:** advance across a day boundary (or confirm a day and advance past 23:00 Helsinki time via `TIME`), run `LIST` to see the queued record, then confirm `Supabase sync succeeded for record ...` appears and `LIST` drops to `Pending records: 0`.
 6. **Verify failure and reconnect paths:** power-cycle the access point to confirm automatic Wi-Fi reconnection after 5s, and build a test image with `TLS_CA_BUNDLE` set to an unrelated test CA to confirm both HTTPS clients fail closed and leave pending records intact in `LIST`.

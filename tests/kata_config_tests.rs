@@ -2,17 +2,21 @@
 mod ca_config;
 #[path = "../build_support/kata_config.rs"]
 mod kata_config;
+#[path = "../build_support/kata_image.rs"]
+mod kata_image;
 
 #[test]
 fn repository_kata_file_is_valid() {
     let names = kata_config::parse(include_str!("../kata.yaml")).unwrap();
     assert_eq!(names.len(), 42);
     let mut seen = std::collections::HashSet::new();
-    for name in names {
+    let mut paths = std::collections::HashSet::new();
+    for (category, name) in names {
         let kata_config::Name::Pair(key, label) = name else {
             panic!("missing Japanese label");
         };
         assert!(seen.insert(key.to_ascii_lowercase()));
+        assert!(paths.insert(kata_image::path(&category, &key).unwrap()));
         if key == "Tawata no Sai" {
             assert_eq!(label, "多和田の釵");
         }

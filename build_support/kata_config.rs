@@ -24,7 +24,7 @@ impl Name {
     }
 }
 
-struct Categories(Vec<Name>);
+struct Categories(Vec<(String, Name)>);
 
 impl<'de> Deserialize<'de> for Categories {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -41,7 +41,7 @@ impl<'de> Deserialize<'de> for Categories {
                 let mut categories = HashSet::new();
                 let mut names = Vec::new();
                 while let Some((category, value)) = map.next_entry::<String, Names>()? {
-                    if category.trim().is_empty() || !categories.insert(category) {
+                    if category.trim().is_empty() || !categories.insert(category.clone()) {
                         return Err(M::Error::custom("empty or duplicate kata category"));
                     }
                     let group = match value {
@@ -51,7 +51,7 @@ impl<'de> Deserialize<'de> for Categories {
                     if group.is_empty() {
                         return Err(M::Error::custom("kata categories cannot be empty"));
                     }
-                    names.extend(group);
+                    names.extend(group.into_iter().map(|name| (category.clone(), name)));
                 }
                 Ok(Categories(names))
             }
@@ -61,12 +61,12 @@ impl<'de> Deserialize<'de> for Categories {
     }
 }
 
-pub fn parse(contents: &str) -> Result<Vec<Name>, Box<dyn Error>> {
+pub fn parse(contents: &str) -> Result<Vec<(String, Name)>, Box<dyn Error>> {
     let Categories(names) = serde_saphyr::from_str(contents)?;
     if names.is_empty() {
         return Err("kata.yaml: at least one kata is required".into());
     }
-    if names.iter().any(|entry| {
+    if names.iter().any(|(_, entry)| {
         let name = entry.romaji();
         name.trim().is_empty()
             || name.len() > 64
@@ -87,9 +87,13 @@ mod tests {
             parse("karate: tawata no passai\nkobujutsu: [tawata no sai, 型]")
                 .unwrap()
                 .iter()
-                .map(Name::romaji)
+                .map(|(category, entry)| (category.as_str(), entry.romaji()))
                 .collect::<Vec<_>>(),
-            ["tawata no passai", "tawata no sai", "型"]
+            [
+                ("karate", "tawata no passai"),
+                ("kobujutsu", "tawata no sai"),
+                ("kobujutsu", "型")
+            ]
         );
     }
 
