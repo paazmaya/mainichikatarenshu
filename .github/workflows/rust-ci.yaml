@@ -84,10 +84,12 @@ jobs:
         with:
           version: "1.28.0"
 
-      - name: Install cargo-tarpaulin
+      - name: Install cargo-llvm-cov
         id: install_coverage
         if: ${{ !cancelled() && steps.binstall.outcome == 'success' }}
-        run: cargo binstall --no-confirm --locked cargo-tarpaulin@0.37.5
+        run: |
+          rustup component add llvm-tools-preview
+          cargo binstall --no-confirm --locked cargo-llvm-cov@0.9.2
 
       - name: Test and generate host coverage
         id: coverage
@@ -99,7 +101,9 @@ jobs:
           CFLAGS_x86_64_unknown_linux_gnu: -m64
           BINDGEN_EXTRA_CLANG_ARGS_x86_64_unknown_linux_gnu: --target=x86_64-unknown-linux-gnu -m64
           PYTHONPATH: ${{ github.workspace }}/.ci/mbedtls/framework/scripts
-        run: cargo +stable tarpaulin --no-fail-fast --out Xml
+        # The host target exercises portable logic. The display-bus transport is
+        # ESP target glue; driver behavior is covered independently by fakes.
+        run: cargo +stable llvm-cov --target x86_64-unknown-linux-gnu --features test-utils --all-targets --ignore-filename-regex 'crowpanel-ssd1680/src/interface\.rs$' --fail-under-lines 99 --cobertura --output-path cobertura.xml
 
       - name: Verify coverage report
         id: coverage_report
