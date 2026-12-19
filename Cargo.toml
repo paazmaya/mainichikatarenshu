@@ -148,14 +148,14 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 oxidocs-fonts-jp = "=0.8.0"
 png = "0.18"
 serde = { version = "1", features = ["derive"] }
-serde-saphyr = { version = "2.1", default-features = false, features = ["deserialize"] }
+serde-saphyr = { version = "3.0", default-features = false, features = ["deserialize"] }
 
 [dev-dependencies]
 # Test-only dependencies
 png = "0.18"
 embedded-graphics = "0.8.2"
 serde = { version = "1", features = ["derive"] }
-serde-saphyr = { version = "2.1", default-features = false, features = ["deserialize"] }
+serde-saphyr = { version = "3.0", default-features = false, features = ["deserialize"] }
 embassy-futures = "0.1"
 embassy-embedded-hal = "0.6"
 embedded-storage = "0.3"
