@@ -62,7 +62,7 @@ embedded-storage-async = "0.4"
 critical-section = { version = "1", optional = true }
 embedded-io-async = { version = "0.7", optional = true }
 httparse = { version = "1.10", default-features = false }
-mbedtls-rs = { version = "0.3", default-features = false, features = [
+mbedtls-rs = { version = "0.4", default-features = false, features = [
   "tls-client",
   "tls-core",
   "tls-proto-tls12",
