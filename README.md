@@ -1,4 +1,4 @@
-# mainichikatarenshu
+# mainichikatarenshu (毎日型練習)
 
 > 毎日型練習して！
 
@@ -7,6 +7,12 @@
 [![Continuous Integration](https://github.com/paazmaya/mainichikatarenshu/actions/workflows/rust-ci.yaml/badge.svg)](https://github.com/paazmaya/mainichikatarenshu/actions/workflows/rust-ci.yaml)
 
 ESP32 e-ink display showing a daily kata and the next twelve hours of electricity prices, written in Rust.
+
+## Background for the project name
+
+The name `mainichikatarenshu` comes from the Japanese phrase `毎日型練習`, "practice a kata every day." It describes the project's aim of presenting a daily martial-arts form for regular training.
+
+[Read more about why these martial arts are important for me at `karatejukka.fi`.](https://karatejukka.fi)
 
 ## Project Status
 
@@ -552,10 +558,6 @@ The build script (`build.rs`) generates four files in `OUT_DIR`:
   `crates/`, `Cargo.toml` or `Cargo.lock` change, and `SOURCE_DATE_EPOCH`
   overrides it for reproducible builds.
 
-## License
-
-MIT
-
 ## Dev Containers
 
 This repository offers Dev Containers supports for:
@@ -593,3 +595,11 @@ For more information and details on how to use the Wokwi extension, see [Getting
 
 [Getting Started]: https://docs.wokwi.com/vscode/getting-started
 [Debugging your code]: https://docs.wokwi.com/vscode/debugging
+
+## Version history
+
+[Changes happening across different versions and upcoming changes are tracked in the `CHANGELOG.md` file.](CHANGELOG.md)
+
+## License
+
+Licensed under [the MIT license](LICENSE).
